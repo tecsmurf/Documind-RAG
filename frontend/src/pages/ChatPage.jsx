@@ -21,7 +21,7 @@ const HERO_SCENE = [
   { id: 'h-orb', type: 'orb', x: 4, y: 74, depth: 0.4, delay: 1.5, props: { label: 'Search', tone: 'cyan', size: 0.6 }, hideBelow: 'lg' },
 ];
 
-const SUGGESTIONS = ['Summarize the key points of my documents', 'What are the main conclusions?', 'List the important dates and numbers'];
+const SUGGESTIONS = ['What are the key definitions in my notes?', 'Explain the main process in my notes step by step', 'What are the most important facts to revise?'];
 
 export default function ChatPage() {
   const { user, logout } = useAuth();
@@ -216,8 +216,8 @@ export default function ChatPage() {
               <Scene items={HERO_SCENE} className="hero-scene" />
               <div className="hero-copy">
                 <p className="eyebrow">Step 1 of 2</p>
-                <h2>Bring your documents to life</h2>
-                <p>Upload a PDF, text or Markdown file. DocuMind reads it, splits it into passages and indexes them for cited answers.</p>
+                <h2>Your study buddy for your own notes</h2>
+                <p>Upload lecture notes, handouts or chapters as PDF or Word files. Ask anything and get a short answer with the exact page or section it came from.</p>
               </div>
               <UploadZone variant="hero" onFiles={uploadFiles} />
             </section>
@@ -231,7 +231,7 @@ export default function ChatPage() {
                 </span>
               </div>
               <h2>{chat.loadingMessages ? 'Loading conversation…' : `Ask anything about your ${readyDocs.length || ''} document${readyDocs.length === 1 ? '' : 's'}`}</h2>
-              <p>Answers come only from your files, with numbered citations you can open.</p>
+              <p>Short answers from your files only, each with its page or section. If it isn't in your notes, neurodocs will say so.</p>
               {readyDocs.length > 0 && (
                 <div className="suggestions">
                   {SUGGESTIONS.map((s) => (
@@ -283,13 +283,13 @@ export default function ChatPage() {
             disabled={readyDocs.length === 0}
             placeholder={
               readyDocs.length > 0
-                ? 'Ask a question about your documents…'
+                ? 'Ask a question about your notes…'
                 : processingDocs.length > 0
                   ? 'Your document is being indexed. You can ask in a moment…'
                   : 'Upload a document to start asking questions'
             }
           />
-          <p className="composer-note">DocuMind answers from your documents only. Check citations for important decisions.</p>
+          <p className="composer-note">neurodocs answers only from your uploaded materials and cites the page or section for every answer.</p>
         </div>
       </main>
 

@@ -3,7 +3,7 @@ import { docsAPI, errorMessage } from '../api/client';
 import Dialog from './Dialog';
 import Icon from './Icon';
 import Markdown from './Markdown';
-import { citationLabel } from '../lib/markdown';
+import { citationLabel, isNotFound, stripSourceLines } from '../lib/markdown';
 
 
 export function CitationList({ citations, onOpen }) {
@@ -11,19 +11,14 @@ export function CitationList({ citations, onOpen }) {
   return (
     <div className="citations">
       <p className="citations-title">
-        <Icon name="quote" size={14} /> Sources
+        <Icon name="quote" size={14} /> {citations.length === 1 ? 'Source' : 'Sources'}
       </p>
       <ol className="citation-chips">
         {citations.map((c, i) => (
           <li key={`${c.chunk_id ?? i}-${i}`}>
             <button type="button" className="citation-chip" onClick={() => onOpen(c)}>
               <span className="citation-num">{c.index ?? i + 1}</span>
-              <span className="citation-file">{citationLabel(c)}</span>
-              {typeof c.similarity === 'number' && (
-                <span className="citation-score" title="Similarity to your question">
-                  {Math.round(c.similarity * 100)}%
-                </span>
-              )}
+              <span className="citation-file" title={citationLabel(c)}>{citationLabel(c)}</span>
             </button>
           </li>
         ))}
@@ -76,7 +71,7 @@ export function CitationDialog({ citation, onClose }) {
             <span>
               <strong>{citation.filename}</strong>
               <span className="muted">
-                {citation.page_number ? ` · Page ${citation.page_number}` : ' · No page numbers in this format'}
+                {citation.location ? ` · ${citation.location}` : citation.page_number ? ` · p. ${citation.page_number}` : ''}
                 {typeof citation.similarity === 'number' ? ` · ${Math.round(citation.similarity * 100)}% match` : ''}
               </span>
             </span>
@@ -121,6 +116,18 @@ export function RagStatus({ stream }) {
   );
 }
 
+/** Grounded refusal: shown plainly, never dressed up as an answer. */
+function NotFound({ text }) {
+  return (
+    <div className="not-found" role="note">
+      <span className="not-found-icon" aria-hidden="true">
+        <Icon name="search" size={16} />
+      </span>
+      <p>{text}</p>
+    </div>
+  );
+}
+
 export function Message({ message, onCite }) {
   const isUser = message.role === 'user';
   const incomplete = !isUser && message.status && message.status !== 'complete';
@@ -132,11 +139,13 @@ export function Message({ message, onCite }) {
         </span>
       )}
       <div className="msg-body">
-        <h3 className="visually-hidden">{isUser ? 'You asked' : 'DocuMind answered'}</h3>
+        <h3 className="visually-hidden">{isUser ? 'You asked' : 'neurodocs answered'}</h3>
         {isUser ? (
           <p className="msg-text">{message.content}</p>
+        ) : isNotFound(message.content) ? (
+          <NotFound text={message.content} />
         ) : (
-          <Markdown text={message.content} citations={message.citations} onCite={onCite} />
+          <Markdown text={stripSourceLines(message.content, message.citations)} citations={message.citations} onCite={onCite} />
         )}
         {incomplete && (
           <p className="msg-flag">
@@ -166,7 +175,7 @@ export function StreamingMessage({ stream, onCite }) {
           <RagStatus stream={stream} />
           {stream.text && (
             <div className="streaming-text">
-              <Markdown text={stream.text} citations={stream.citations} onCite={onCite} />
+              <Markdown text={stripSourceLines(stream.text, stream.citations)} citations={stream.citations} onCite={onCite} />
               <span className="caret" aria-hidden="true" />
             </div>
           )}

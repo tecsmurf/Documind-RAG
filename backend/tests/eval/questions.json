@@ -1,0 +1,16 @@
+{
+  "_comment": "neurodocs evaluation set. 'expect' is either {file, page} (PDF), {file, section} (Word) or 'not_found'. Replace the files in fixtures/ with your own notes and edit these questions to match.",
+  "files": ["Biology_Notes.pdf", "Chapter3.docx"],
+  "questions": [
+    {"id": 1, "question": "What is the function of mitochondria?", "expect": {"file": "Biology_Notes.pdf", "page": 1}},
+    {"id": 2, "question": "What happens to the chromosomes during metaphase?", "expect": {"file": "Biology_Notes.pdf", "page": 2}},
+    {"id": 3, "question": "Which base pairs with adenine in DNA?", "expect": {"file": "Biology_Notes.pdf", "page": 3}},
+    {"id": 4, "question": "What happens to an enzyme above its optimum temperature?", "expect": {"file": "Biology_Notes.pdf", "page": 4}},
+    {"id": 5, "question": "What is the word equation for photosynthesis?", "expect": {"file": "Chapter3.docx", "section": "Photosynthesis"}},
+    {"id": 6, "question": "Which factors limit the rate of photosynthesis?", "expect": {"file": "Chapter3.docx", "section": "Limiting Factors"}},
+    {"id": 7, "question": "Why do plant shoots grow towards the light?", "expect": {"file": "Chapter3.docx", "section": "Plant Hormones"}},
+    {"id": 8, "question": "Who won the 2018 FIFA World Cup?", "expect": "not_found"},
+    {"id": 9, "question": "What is the capital city of Australia?", "expect": "not_found"},
+    {"id": 10, "question": "What are the stages of the Krebs cycle?", "expect": "not_found"}
+  ]
+}

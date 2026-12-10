@@ -56,8 +56,8 @@ export default function UploadZone({ onFiles, variant = 'hero', disabled = false
           </div>
         )}
         <div className="dropzone-copy">
-          <p className="dropzone-title">{variant === 'hero' ? 'Drop a document here' : 'Add a document'}</p>
-          <p className="dropzone-sub">PDF · TXT · MD, up to {MAX_UPLOAD_MB} MB</p>
+          <p className="dropzone-title">{variant === 'hero' ? 'Drop your study notes here' : 'Add notes'}</p>
+          <p className="dropzone-sub">PDF · Word (.docx), up to {MAX_UPLOAD_MB} MB</p>
         </div>
         <button type="button" className={variant === 'hero' ? 'btn btn-primary' : 'btn btn-soft btn-sm'} disabled={disabled}
           onClick={() => inputRef.current?.click()}>
@@ -66,7 +66,7 @@ export default function UploadZone({ onFiles, variant = 'hero', disabled = false
         <input
           ref={inputRef}
           type="file"
-          accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+          accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
           multiple
           hidden
           onChange={(e) => {

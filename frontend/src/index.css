@@ -1909,7 +1909,7 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 240px;
+  max-width: min(440px, 62vw);
   font-weight: 500;
 }
 
@@ -2273,4 +2273,37 @@ a {
   margin: 8vh auto 0;
   display: grid;
   gap: 12px;
+}
+
+/* ---------- neurodocs: Word files and grounded "not found" replies ---------- */
+.file-tile.kind-docx {
+  background: linear-gradient(160deg, #0ea5e9, #075985);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 12px -6px rgba(7, 89, 133, 0.8);
+}
+
+.not-found {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px dashed #7dd3fc;
+  background: linear-gradient(180deg, #f0f9ff, #ffffff);
+  color: var(--text);
+}
+
+.not-found p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.not-found-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  color: #0284c7;
+  background: #e0f2fe;
 }

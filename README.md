@@ -1,6 +1,45 @@
-# DocuMind — AI Document Intelligence (RAG)
+# neurodocs — AI study buddy (built on DocuMind RAG)
 
-Upload PDF / TXT / MD documents, ask questions, and get answers grounded in your files with numbered, clickable citations.
+Students upload their notes as **PDF or Word (.docx)** files and ask questions. neurodocs answers in **3–4 sentences, only from those files**, and ends every answer with its source:
+
+```
+Auxin collects on the shaded side of the shoot and makes those cells grow faster, so the shoot bends towards the light [1].
+
+Source: Chapter3.docx, section 'Plant Hormones'
+```
+
+If the answer is not in the uploaded materials it says exactly **"I couldn't find this in your uploaded materials."** instead of answering from general knowledge.
+
+### How it works
+
+| Step | What happens | Code |
+|---|---|---|
+| Upload | PDF (PDFium → pypdf) and Word .docx (python-docx). TXT/MD still work. Old `.doc` is refused with a "save as .docx" hint. | `services/document_service.py`, `services/docx_service.py` |
+| Chunk | PDF chunks never cross a page; Word chunks never cross a section, and start with their heading path (`Chapter 3 › Photosynthesis`) to help retrieval. | same |
+| Citation metadata | Every chunk stores `{filename, page}` (PDF) or `{filename, section, heading_path, paragraph_start, paragraph_end}` (Word) plus a ready-made `citation` label. Word files without headings are cited by paragraph number (`para. 4`). | `services/citations.py`, `services/ingestion_service.py` |
+| Retrieve | Gemini `gemini-embedding-001` + pgvector cosine top-K (`TOP_K`, default 5), always filtered to the signed-in student's own ready documents in the same SQL statement. | `services/retrieval_service.py` |
+| Refusal gate | Passages with similarity below `MIN_RELEVANCE_SCORE` (default **0.55**) are dropped. If none are left, the not-found reply is returned and the LLM is never called. | `retrieval_service.filter_relevant` |
+| Answer | The LLM gets only the surviving passages, numbered, and must answer in ≤ 3–4 sentences with `[n]` markers, or reply with exactly the not-found sentence. | `services/chat_service.py` (`SYSTEM_PROMPT`) |
+| Sources | The model only picks *which* passages it used. The `Source: …` lines are built in code from stored metadata, so a page or section can never be made up. Invalid markers and any `Source:` line the model writes itself are removed. | `chat_service.finalize_answer` |
+| LLM | One function, `llm.generate_answer(system_prompt, messages)`. `LLM_PROVIDER` picks the adapter (Gemini built in); add another vendor by registering one adapter. | `services/llm.py` |
+
+**Why two grounding layers.** The similarity gate cheaply refuses questions that are clearly off-topic ("Who won the World Cup?") without spending an LLM call. Near-misses (a biology question your biology notes do not cover) can still score above any sensible threshold, so the prompt rule and `finalize_answer` catch those: a reply with no valid citation that says it could not find the answer is normalised to the exact not-found sentence. **0.55** was chosen to keep recall high for real questions on `gemini-embedding-001` (off-topic questions usually score well below it, matching passages above it); it is an environment variable so it can be tuned per deployment. Run the live evaluation below to see the actual top similarity of every test question.
+
+### Evaluation (10 questions: 7 answerable, 3 not)
+
+`backend/tests/eval/` holds 1 PDF and 1 .docx of study notes, `questions.json` with the expected page/section for each question, and `test_study_set.py`, which uploads both files through the API, asks all 10 questions and checks: the right file + page/section is cited and appears in the `Source:` line (and the answer is ≤ 4 sentences) for the 7; exactly the not-found reply with no sources for the 3. It writes a results table to `tests/eval/results/latest-<mode>.md`.
+
+```bash
+cd backend
+pytest tests/eval -s                                        # offline: real pipeline, deterministic Gemini stand-ins
+RUN_LIVE_EVAL=1 GOOGLE_API_KEY=... pytest tests/eval -s     # live: real Gemini embeddings + chat model
+```
+
+To use your own notes: replace the files in `tests/eval/fixtures/` and edit `questions.json`. `python -m tests.eval.build_fixtures` regenerates the placeholder notes.
+
+---
+
+Original DocuMind architecture:
 
 ```
 React 19 + Vite (Vercel) ──REST + SSE──► FastAPI (Render, Docker)
@@ -56,7 +95,7 @@ Render (backend) — required:
 | `ALLOWED_ORIGINS` | exact frontend origin(s), e.g. `https://your-app.vercel.app` |
 | `DEBUG` | `false` (or unset) |
 
-On Render the app defaults to `ENVIRONMENT=production` and refuses to start if any of these are unsafe or missing. Optional: `REDIS_URL` (required only if `WEB_CONCURRENCY` > 1), `MAX_FILE_SIZE_MB` (default 10), `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `EMBEDDING_REQUESTS_PER_MINUTE`, `EMBEDDING_TOKENS_PER_MINUTE`.
+On Render the app defaults to `ENVIRONMENT=production` and refuses to start if any of these are unsafe or missing. Optional: `MIN_RELEVANCE_SCORE` (refusal gate, default 0.55), `LLM_PROVIDER` (default `gemini`), `REDIS_URL` (required only if `WEB_CONCURRENCY` > 1), `MAX_FILE_SIZE_MB` (default 10), `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `EMBEDDING_REQUESTS_PER_MINUTE`, `EMBEDDING_TOKENS_PER_MINUTE`.
 
 **If `GEMINI_MODEL=gemini-2.0-flash` is set on Render, delete it** (that model no longer exists, so every chat answer fails).
 

@@ -5,6 +5,7 @@ Document processing (pure functions, no I/O besides parsing bytes)
     validate upload (name, extension, magic bytes, encoding)
          ↓
     extract text per page (PDFium, then pypdf, for PDF, UTF-8 for TXT/MD) with limits
+    (Word .docx files take the section-aware path in docx_service.py)
          ↓
     clean text
          ↓
@@ -26,7 +27,7 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_EXTENSIONS = ("pdf", "txt", "md")
+ALLOWED_EXTENSIONS = ("pdf", "docx", "txt", "md")
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _FILENAME_BAD = re.compile(r"[\x00-\x1f\x7f<>:\"|?*]")
 _BINARY_MAGIC = (b"%PDF-", b"PK\x03\x04", b"\x7fELF", b"MZ", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\x1f\x8b")
@@ -74,8 +75,10 @@ def file_extension(filename: str) -> str:
 def validate_upload(filename: str, data: bytes) -> str:
     """Check extension *and* content. Returns the verified file type."""
     ext = file_extension(filename)
+    if ext == "doc":
+        raise DocumentRejected("Old Word .doc files are not supported. Save the file as .docx and upload it again.", 415)
     if ext not in ALLOWED_EXTENSIONS:
-        raise DocumentRejected("Unsupported file type. Upload a PDF, TXT, or MD file.", 415)
+        raise DocumentRejected("Unsupported file type. Upload a PDF or Word (.docx) file, or a TXT/MD file.", 415)
     if not data:
         raise DocumentRejected("The file is empty.")
     if len(data) > settings.max_file_size_bytes:
@@ -84,6 +87,12 @@ def validate_upload(filename: str, data: bytes) -> str:
     if ext == "pdf":
         if b"%PDF-" not in data[:1024]:
             raise DocumentRejected("This file is not a valid PDF.", 415)
+        return ext
+
+    if ext == "docx":
+        # .docx is a ZIP container; the full structure is checked before parsing.
+        if not data.startswith(b"PK\x03\x04"):
+            raise DocumentRejected("This file is not a valid Word document (.docx).", 415)
         return ext
 
     # TXT / MD must be real UTF-8 text, not a renamed binary.

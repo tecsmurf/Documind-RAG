@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PDF = path.join(here, 'fixtures', 'research.pdf');
+const DOCX = path.join(here, 'fixtures', 'Chapter3.docx');
 const SHOTS = process.env.E2E_SHOTS || path.join(here, '..', 'test-results', 'shots');
 const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -113,10 +114,34 @@ test('user B sees none of user A’s documents or conversations', async ({ page,
   await ctx.close();
 });
 
+test('neurodocs: Word upload, section citation and plain not-found reply', async ({ page }) => {
+  await register(page, `wren-${unique()}@example.com`);
+  await page.locator('.dropzone-hero input[type=file]').setInputFiles(DOCX);
+  const card = page.locator('.doc-card', { hasText: 'Chapter3.docx' });
+  await expect(card.getByText('Ready')).toBeVisible({ timeout: 20_000 });
+
+  await page.getByLabel('Ask a question about your documents').fill('Why do plant shoots grow towards the light?');
+  await page.keyboard.press('Enter');
+  const answer = page.locator('.msg-ai').last();
+  await expect(answer).toContainText('Fake answer', { timeout: 20_000 });
+  await expect(page.locator('.caret')).toHaveCount(0, { timeout: 20_000 });
+  const chip = answer.locator('.citation-chip').first();
+  await expect(chip).toContainText("Chapter3.docx, section '");
+  await expect(answer.locator('.md')).not.toContainText('Source:'); // shown as chips, not duplicated
+  await page.screenshot({ path: `${SHOTS}/10-docx-answer.png` });
+
+  await page.getByLabel('Ask a question about your documents').fill('Who won the 2018 World Cup?');
+  await page.keyboard.press('Enter');
+  const refusal = page.locator('.msg-ai').last();
+  await expect(refusal.locator('.not-found')).toHaveText("I couldn't find this in your uploaded materials.", { timeout: 20_000 });
+  await expect(refusal.locator('.citation-chip')).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/11-not-found.png` });
+});
+
 test('invalid file types are refused without fake success', async ({ page }) => {
   await register(page, `carl-${unique()}@example.com`);
   await page.locator('.dropzone-hero input[type=file]').setInputFiles({ name: 'evil.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') });
-  await expect(page.getByRole('alert')).toContainText('Only PDF, TXT and MD');
+  await expect(page.getByRole('alert')).toContainText('Only PDF and Word (.docx)');
   // Renamed binary passes the UI precheck but the server rejects it, and the error is shown
   await page.locator('.dropzone-hero input[type=file]').setInputFiles({ name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') });
   await expect(page.locator('.doc-card', { hasText: 'fake.pdf' })).toContainText('not a valid PDF');

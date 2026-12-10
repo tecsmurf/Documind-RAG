@@ -1,4 +1,4 @@
-/** DocuMind mark: two stacked pages with a spark, drawn in CSS 3D. */
+/** neurodocs mark: two stacked pages with a spark, drawn in CSS 3D. */
 export default function Logo({ size = 'md', withText = true }) {
   return (
     <span className={`logo logo-${size}`}>
@@ -9,7 +9,7 @@ export default function Logo({ size = 'md', withText = true }) {
       </span>
       {withText && (
         <span className="logo-text">
-          Docu<span>Mind</span>
+          neuro<span>docs</span>
         </span>
       )}
     </span>

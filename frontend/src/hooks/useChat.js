@@ -101,6 +101,10 @@ export function useChat() {
               if (event.count != null) local.count = event.count;
             } else if (event.type === 'citations') {
               local.citations = Array.isArray(event.data) ? event.data : [];
+            } else if (event.type === 'final' && typeof event.content === 'string') {
+              // The server's finished answer (with its Source lines, or the not-found message).
+              local.text = event.content;
+              local.stage = 'streaming';
             } else if (event.type === 'token' && typeof event.data === 'string') {
               local.text += event.data;
               local.stage = 'streaming';

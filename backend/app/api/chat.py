@@ -11,9 +11,12 @@ POST   /api/chat/conversations/{id}/stream      → answer (SSE)
 
 SSE events, one JSON object per `data:` line:
   {"type":"status","stage":"searching"|"retrieved"|"generating","count"?:n}
-  {"type":"citations","data":[{index,document_id,chunk_id,filename,page_number,snippet,similarity}]}
+  {"type":"citations","data":[{index,document_id,chunk_id,filename,page_number,section,
+                               paragraph_start,paragraph_end,location,label,snippet,similarity}]}
+      (sent once with the candidate passages, and again after the answer with only the cited ones)
   {"type":"token","data":"..."}
-  {"type":"done","message_id":n}
+  {"type":"final","content":"answer\n\nSource: Biology_Notes.pdf, p. 12"}   (exactly what is saved)
+  {"type":"done","message_id":n,"content":"..."}
   {"type":"error","message":"safe text","message_id":n|null}
 """
 from typing import Optional

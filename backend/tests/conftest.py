@@ -9,7 +9,11 @@ os.environ["ENVIRONMENT"] = "testing"
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/documind_test"
 )
-os.environ["GOOGLE_API_KEY"] = "test-key-not-real"
+# RUN_LIVE_EVAL=1 keeps a real GOOGLE_API_KEY for tests marked `live_gemini`
+# (the neurodocs evaluation); every other test still uses the fake below.
+LIVE_EVAL = os.environ.get("RUN_LIVE_EVAL") == "1" and bool(os.environ.get("GOOGLE_API_KEY"))
+if not LIVE_EVAL:
+    os.environ["GOOGLE_API_KEY"] = "test-key-not-real"
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-123456"
 os.environ["EMBEDDING_MAX_RATE_LIMIT_WAIT_SECONDS"] = "0"  # quota tests fail fast; retry is tested explicitly
 os.environ.pop("REDIS_URL", None)
@@ -82,8 +86,10 @@ class FakeGemini:
 
 
 @pytest.fixture
-def fake_gemini(monkeypatch):
+def fake_gemini(monkeypatch, request):
     fake = FakeGemini()
+    if LIVE_EVAL and request.node.get_closest_marker("live_gemini"):
+        return fake  # real Gemini for the live evaluation; the fake is not wired in
     monkeypatch.setattr(gemini, "embed_texts", fake.embed_texts)
     monkeypatch.setattr(gemini, "stream_generate", fake.stream_generate)
     return fake
@@ -95,7 +101,13 @@ async def clean_state(fake_gemini):
         await conn.execute(text("TRUNCATE users, documents, chunks, conversations, messages RESTART IDENTITY CASCADE"))
     await limiter.reset()
     embedding_service.reset_limiter()
+    # The bag-of-words fake embedding has a different similarity scale from Gemini,
+    # so general tests switch the refusal gate off; the gate has its own tests.
+    from app.core.config import settings
+    previous = settings.MIN_RELEVANCE_SCORE
+    settings.MIN_RELEVANCE_SCORE = 0.0
     yield
+    settings.MIN_RELEVANCE_SCORE = previous
 
 
 @pytest.fixture

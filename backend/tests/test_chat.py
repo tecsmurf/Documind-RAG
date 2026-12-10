@@ -53,7 +53,10 @@ async def test_stream_happy_path_and_persistence(client, fake_gemini):
     # Saved, survives "refresh", ordered, with status
     msgs = (await client.get(f"/api/chat/conversations/{conv['id']}/messages", headers=h)).json()
     assert [(m["role"], m["status"]) for m in msgs] == [("user", "complete"), ("assistant", "complete")]
-    assert msgs[1]["content"] == answer and msgs[1]["citations"] == cites
+    final = next(e for e in events if e["type"] == "final")["content"]
+    assert final == answer + "\n\nSource: bio.txt"  # source line built from stored metadata
+    assert events[-1]["content"] == final
+    assert msgs[1]["content"] == final and msgs[1]["citations"] == cites
     assert msgs[1]["id"] == events[-1]["message_id"]
     convs = (await client.get("/api/chat/conversations", headers=h)).json()
     assert convs[0]["title"] == "What does photosynthesis convert?"  # auto-titled
@@ -79,7 +82,7 @@ async def test_prompt_separates_instructions_from_untrusted_content(client, fake
 def test_build_contents_bounds_and_roles():
     history = [{"role": "assistant", "content": "orphan model turn"}, {"role": "user", "content": "q1"}]
     contents = build_contents(history, [], "q2")
-    assert contents[0].role == "user"  # Gemini needs a user turn first
+    assert contents[0]["role"] == "user"  # chat APIs need a user turn first
 
 
 async def test_history_is_bounded(client, fake_gemini, monkeypatch):
@@ -185,7 +188,7 @@ async def test_no_relevant_documents_skips_gemini(client, fake_gemini):
     r = await client.post(f"/api/chat/conversations/{conv['id']}/stream", headers=h, json={"question": "anything?"})
     events = parse_sse(r.text)
     assert events[-1]["type"] == "done" and fake_gemini.generate_calls == []
-    assert "couldn't find anything relevant" in "".join(e["data"] for e in events if e["type"] == "token")
+    assert "couldn't find this in your uploaded materials" in "".join(e["data"] for e in events if e["type"] == "token")
 
 
 async def test_ask_endpoint_and_input_limits(client, fake_gemini):

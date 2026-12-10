@@ -34,7 +34,7 @@ export default function LoginPage() {
       subtitle="Sign in to your document workspace."
       footer={
         <>
-          New to DocuMind? <Link to="/register">Create an account</Link>
+          New to neurodocs? <Link to="/register">Create an account</Link>
         </>
       }
     >
