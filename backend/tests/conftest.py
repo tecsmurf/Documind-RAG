@@ -11,6 +11,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
 )
 os.environ["GOOGLE_API_KEY"] = "test-key-not-real"
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-123456"
+os.environ["EMBEDDING_MAX_RATE_LIMIT_WAIT_SECONDS"] = "0"  # quota tests fail fast; retry is tested explicitly
 os.environ.pop("REDIS_URL", None)
 os.environ.pop("RENDER", None)
 
@@ -28,7 +29,7 @@ assert os.environ["DATABASE_URL"].rsplit("/", 1)[-1].endswith("_test"), "tests o
 from app.core.rate_limit import limiter  # noqa: E402
 from app.database.connection import engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services import gemini  # noqa: E402
+from app.services import embedding_service, gemini  # noqa: E402
 from tests.helpers import fake_vector  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -93,6 +94,7 @@ async def clean_state(fake_gemini):
     async with engine.begin() as conn:
         await conn.execute(text("TRUNCATE users, documents, chunks, conversations, messages RESTART IDENTITY CASCADE"))
     await limiter.reset()
+    embedding_service.reset_limiter()
     yield
 
 

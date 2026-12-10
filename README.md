@@ -12,8 +12,9 @@ React 19 + Vite (Vercel) ──REST + SSE──► FastAPI (Render, Docker)
                          PostgreSQL + pgvector (Neon) · Google Gemini (google-genai, server-side only)
 ```
 
-- LLM: `gemini-2.0-flash` (configurable via `GEMINI_MODEL`)
-- Embeddings: `gemini-embedding-001`, 3072 dimensions
+- LLM: `gemini-3.5-flash-lite` with fallbacks `gemini-3.6-flash`, `gemini-2.5-flash` (`GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`). `gemini-2.0-flash` was shut down by Google on 2026-06-01.
+- PDF text: PDFium (`pypdfium2`), with `pypdf` as fallback
+- Embeddings: `gemini-embedding-001`, 3072 dimensions, paced to stay under the free-tier per-minute quota (`EMBEDDING_REQUESTS_PER_MINUTE`, `EMBEDDING_TOKENS_PER_MINUTE`); 429s are waited out instead of failing the upload
 - Schema: Alembic migrations in `backend/migrations` (run automatically by the container; never drops data)
 
 ## Run locally
@@ -55,7 +56,9 @@ Render (backend) — required:
 | `ALLOWED_ORIGINS` | exact frontend origin(s), e.g. `https://your-app.vercel.app` |
 | `DEBUG` | `false` (or unset) |
 
-On Render the app defaults to `ENVIRONMENT=production` and refuses to start if any of these are unsafe or missing. Optional: `REDIS_URL` (required only if `WEB_CONCURRENCY` > 1), `MAX_FILE_SIZE_MB` (default 10), `GEMINI_MODEL`.
+On Render the app defaults to `ENVIRONMENT=production` and refuses to start if any of these are unsafe or missing. Optional: `REDIS_URL` (required only if `WEB_CONCURRENCY` > 1), `MAX_FILE_SIZE_MB` (default 10), `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `EMBEDDING_REQUESTS_PER_MINUTE`, `EMBEDDING_TOKENS_PER_MINUTE`.
+
+**If `GEMINI_MODEL=gemini-2.0-flash` is set on Render, delete it** (that model no longer exists, so every chat answer fails).
 
 Vercel (frontend): `VITE_API_URL=https://<your-render-service>.onrender.com`, then **redeploy** (Vite bakes it in at build time). If the backend URL changes, also update `connect-src` in `frontend/vercel.json`.
 

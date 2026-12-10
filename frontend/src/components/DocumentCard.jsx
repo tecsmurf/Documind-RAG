@@ -44,7 +44,7 @@ export default function DocumentCard({ doc, onDelete, onRetry }) {
           </button>
         </div>
       </div>
-      {doc.status === 'processing' && <ProcessingSteps stage={doc.processing_stage || 'uploading'} compact />}
+      {doc.status === 'processing' && <ProcessingSteps stage={doc.processing_stage || 'uploading'} progress={doc.processing_progress} />}
       {doc.status === 'error' && (
         <div className="doc-error" role="status">
           <p>{doc.error_message || 'Document processing failed.'}</p>
@@ -58,7 +58,7 @@ export default function DocumentCard({ doc, onDelete, onRetry }) {
 }
 
 /** A browser-side upload that the server has not accepted yet. */
-export function UploadingCard({ upload, onDismiss }) {
+export function UploadingCard({ upload, onDismiss, onRetry }) {
   const ext = upload.filename.split('.').pop()?.toLowerCase();
   return (
     <li className={`doc-card card3d ${upload.error ? 'status-error' : 'status-processing'}`}>
@@ -80,7 +80,10 @@ export function UploadingCard({ upload, onDismiss }) {
         </div>
         {upload.error && (
           <div className="doc-actions">
-            <button type="button" className="icon-btn" onClick={() => onDismiss(upload.key)} aria-label="Dismiss">
+            <button type="button" className="icon-btn" onClick={() => onRetry(upload.key)} aria-label={`Retry ${upload.filename}`} title="Retry">
+              <Icon name="retry" size={16} />
+            </button>
+            <button type="button" className="icon-btn" onClick={() => onDismiss(upload.key)} aria-label="Dismiss" title="Dismiss">
               <Icon name="close" size={16} />
             </button>
           </div>
@@ -89,9 +92,12 @@ export function UploadingCard({ upload, onDismiss }) {
       {upload.error ? (
         <div className="doc-error" role="alert">
           <p>{upload.error}</p>
+          <button type="button" className="link-btn" onClick={() => onRetry(upload.key)}>
+            <Icon name="retry" size={14} /> Try again
+          </button>
         </div>
       ) : (
-        <ProcessingSteps stage="uploading" uploadProgress={upload.progress} compact />
+        <ProcessingSteps stage="uploading" uploadProgress={upload.progress} />
       )}
     </li>
   );

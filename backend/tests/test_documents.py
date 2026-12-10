@@ -139,7 +139,7 @@ async def test_embedding_failure_marks_error_and_stores_no_chunks(client, fake_g
     fake_gemini.embed_error = GeminiError("quota", "The AI service is busy or out of quota right now. Please try again in a minute.")
     _, doc = await upload(client, h, "notes.txt", LONG_TEXT.encode())
     assert doc["status"] == "error" and doc["total_chunks"] == 0
-    assert doc["error_message"].startswith("Could not create embeddings.")
+    assert "rate limit" in doc["error_message"]
     assert "429" not in doc["error_message"] and "RESOURCE_EXHAUSTED" not in doc["error_message"]
     assert await chunk_count(doc["id"]) == 0
 
@@ -223,3 +223,89 @@ def test_chunker_properties():
     assert all(len(c["content"]) <= 500 for c in chunk_pages([PageText(None, "x" * 5000)], 500, 0))
     # fake "[Page 99]" markers in text no longer spoof page numbers
     assert chunk_pages([PageText(None, "[Page 99]\nhello")], 500, 0)[0]["page_number"] is None
+
+
+async def test_quota_429_is_waited_out_and_upload_succeeds(client, fake_gemini, monkeypatch):
+    """Free-tier 429s used to fail every larger PDF; now they are waited out."""
+    import asyncio
+
+    from app.services import embedding_service
+
+    h = await register(client, "quota@example.com")
+    monkeypatch.setattr(settings, "EMBEDDING_MAX_RATE_LIMIT_WAIT_SECONDS", 120.0)
+    monkeypatch.setattr(settings, "EMBEDDING_BATCH_SIZE", 2)
+    sleeps = []
+    real_sleep = asyncio.sleep
+
+    async def fast_sleep(delay, *a, **k):
+        sleeps.append(delay)
+        await real_sleep(0)
+
+    monkeypatch.setattr(embedding_service.asyncio, "sleep", fast_sleep)
+    failures = {"left": 2}
+    original = fake_gemini.embed_texts
+
+    async def flaky(texts, task_type):
+        if failures["left"]:
+            failures["left"] -= 1
+            raise GeminiError("quota", "busy", retry_after=7.0)
+        return await original(texts, task_type)
+
+    monkeypatch.setattr(embedding_service.gemini, "embed_texts", flaky)
+    _, doc = await upload(client, h, "big.txt", LONG_TEXT.encode())
+    assert doc["status"] == "ready", doc
+    assert doc["total_chunks"] > 2
+    assert sleeps.count(7.0) == 2  # honoured Google's suggested retry delay
+
+
+async def test_daily_quota_fails_fast_with_clear_message(client, fake_gemini, monkeypatch):
+    h = await register(client, "daily@example.com")
+    monkeypatch.setattr(settings, "EMBEDDING_MAX_RATE_LIMIT_WAIT_SECONDS", 120.0)
+    fake_gemini.embed_error = GeminiError("daily_quota", "daily", daily=True)
+    _, doc = await upload(client, h, "notes.txt", LONG_TEXT.encode())
+    assert doc["status"] == "error" and "daily" in doc["error_message"]
+    assert len(fake_gemini.embed_calls) == 1
+
+
+async def test_progress_reported_while_processing(client, fake_gemini, monkeypatch):
+    from app.services import ingestion_service
+
+    seen = []
+    original = ingestion_service._touch
+
+    async def spy(document_id, **fields):
+        if "processing_progress" in fields:
+            seen.append(fields["processing_progress"])
+        await original(document_id, **fields)
+
+    monkeypatch.setattr(ingestion_service, "_touch", spy)
+    monkeypatch.setattr(settings, "EMBEDDING_BATCH_SIZE", 1)
+    h = await register(client, "progress@example.com")
+    _, doc = await upload(client, h, "notes.txt", LONG_TEXT.encode())
+    assert doc["status"] == "ready"
+    assert seen == sorted(seen) and seen[-1] == 95 and len(seen) == doc["total_chunks"]
+    assert doc["processing_progress"] is None  # only exposed while processing
+
+
+async def test_rate_limiter_paces_requests_and_tokens():
+    from app.services.embedding_service import RateLimiter
+
+    now = {"t": 0.0}
+    limiter = RateLimiter(rpm=10, tpm=1000, clock=lambda: now["t"])
+    assert limiter._wait_needed(6, 100, 0.0) == 0
+    limiter.record(6, 100)
+    now["t"] = 5.0
+    assert limiter._wait_needed(5, 100, 5.0) == 55.0  # would exceed 10 requests/min
+    assert limiter._wait_needed(4, 100, 5.0) == 0
+    assert limiter._wait_needed(1, 950, 5.0) == 55.0  # would exceed 1000 tokens/min
+    now["t"] = 61.0
+    assert limiter._wait_needed(10, 1000, 61.0) == 0
+
+
+def test_pdfium_reads_pdf_and_soft_hyphens():
+    from app.services.document_service import _PDFIUM_SOFT_BREAKS, extract_pages
+
+    pages = extract_pages(make_pdf(["Alpha page text.", "Beta page text."]), "pdf")
+    assert [p.page_number for p in pages] == [1, 2]
+    assert "Alpha" in pages[0].text and "Beta" in pages[1].text
+    assert _PDFIUM_SOFT_BREAKS.sub("", "exam\x02\r\nple") == "example"

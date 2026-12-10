@@ -1,30 +1,46 @@
 /**
- * Real pipeline progress. "Uploading" comes from the browser's upload progress;
- * every later step comes from the document's `processing_stage` on the server.
+ * Real pipeline progress: one bar and one sentence instead of six tiny dots.
+ * "Uploading" comes from the browser's upload progress; every later value
+ * comes from the server (`processing_stage` + `processing_progress`, which
+ * advances per embedded batch for large PDFs).
  */
-import { STEPS, stepIndex } from '../lib/steps';
-import Icon from './Icon';
+import { STEPS, overallProgress, stepIndex } from '../lib/steps';
 
-
-export default function ProcessingSteps({ stage, uploadProgress, compact = false }) {
-  const current = stepIndex(stage);
+export default function ProcessingSteps({ stage, progress, uploadProgress }) {
+  const step = STEPS[stepIndex(stage)];
+  const value = overallProgress(stage, progress, uploadProgress);
+  let detail = step.detail;
+  if (stage === 'uploading') {
+    // From the browser: bytes in flight. From the server: received, waiting for a free worker.
+    if (uploadProgress == null) detail = 'Queued, starting soon';
+    else if (uploadProgress >= 100) detail = 'Upload complete, starting';
+  }
   return (
-    <ol className={`steps ${compact ? 'steps-compact' : ''}`} aria-label="Processing progress">
-      {STEPS.map((step, i) => {
-        const state = i < current || stage === 'ready' ? 'done' : i === current ? 'active' : 'todo';
-        return (
-          <li key={step.key} className={`step step-${state}`} aria-current={state === 'active' ? 'step' : undefined}>
-            <span className="step-dot" aria-hidden="true">
-              {state === 'done' ? <Icon name="check" size={11} strokeWidth={2.6} /> : null}
-            </span>
-            <span className="step-label">
-              {step.label}
-              {step.key === 'uploading' && state === 'active' && uploadProgress != null ? ` ${uploadProgress}%` : ''}
-            </span>
-            <span className="visually-hidden">{state === 'done' ? ' (done)' : state === 'active' ? ' (in progress)' : ''}</span>
+    <div className="progress" aria-live="polite">
+      <div className="progress-row">
+        <span className="progress-label">
+          <span className="progress-spinner" aria-hidden="true" />
+          {detail}…
+        </span>
+        <span className="progress-value">{value}%</span>
+      </div>
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-label={`${step.label}: ${detail}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={value}
+      >
+        <span className="progress-fill" style={{ transform: `scaleX(${Math.max(0.02, value / 100)})` }} />
+      </div>
+      <ol className="progress-steps" aria-hidden="true">
+        {STEPS.slice(0, -1).map((s, i) => (
+          <li key={s.key} className={i < stepIndex(stage) ? 'done' : i === stepIndex(stage) ? 'active' : ''}>
+            {s.label}
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+    </div>
   );
 }

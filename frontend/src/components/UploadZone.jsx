@@ -38,6 +38,8 @@ export default function UploadZone({ onFiles, variant = 'hero', disabled = false
         if (depth.current <= 0) setOver(false);
       }}
       onDrop={(e) => {
+        // preventDefault also tells the page-level drop handler this drop is handled
+        // (before, a drop on the zone uploaded every file twice).
         e.preventDefault();
         depth.current = 0;
         setOver(false);
