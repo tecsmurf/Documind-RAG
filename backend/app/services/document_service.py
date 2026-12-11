@@ -4,7 +4,7 @@ Document processing (pure functions, no I/O besides parsing bytes)
 
     validate upload (name, extension, magic bytes, encoding)
          ↓
-    extract text per page (pypdf for PDF, UTF-8 for TXT/MD) with limits
+    extract text per page (PDFium, then pypdf, for PDF, UTF-8 for TXT/MD) with limits
          ↓
     clean text
          ↓
@@ -17,6 +17,7 @@ filename is only stored, sanitised, as display metadata.
 import io
 import logging
 import re
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -109,10 +110,82 @@ def extract_pages(data: bytes, file_type: str) -> list[PageText]:
 
 
 def _extract_pdf(data: bytes) -> list[PageText]:
+    """
+    PDFium (pypdfium2) first: it is a C library, several times faster than pure
+    Python, which matters on a 0.1-CPU Render instance where large PDFs used to
+    run out of time, and it reads more real-world PDFs correctly. pypdf is the
+    fallback for files PDFium refuses or returns no text for.
+    """
+    deadline = time.monotonic() + settings.EXTRACTION_TIMEOUT_SECONDS
+    try:
+        pages = _extract_pdf_pdfium(data, deadline)
+        if any(p.text.strip() for p in pages):
+            return pages
+        logger.info("PDFium found no text; trying pypdf")
+    except ProcessingFailed:
+        raise
+    except Exception:  # noqa: BLE001 - fall back to the second parser
+        logger.info("PDFium could not read the PDF; trying pypdf", exc_info=True)
+    return _extract_pdf_pypdf(data, deadline)
+
+
+# PDFium is not thread-safe; extraction runs in worker threads.
+_PDFIUM_LOCK = threading.Lock()
+_PDFIUM_SOFT_BREAKS = re.compile(r"[\x02\ufffe\u00ad]\r?\n?")
+
+
+def _check_page_count(page_count: int) -> None:
+    if page_count == 0:
+        raise ProcessingFailed("The PDF has no pages.")
+    if page_count > settings.MAX_PDF_PAGES:
+        raise ProcessingFailed(f"The PDF has too many pages (maximum {settings.MAX_PDF_PAGES}).")
+
+
+def _extract_pdf_pdfium(data: bytes, deadline: float) -> list[PageText]:
+    import pypdfium2 as pdfium
+
+    with _PDFIUM_LOCK:
+        try:
+            pdf = pdfium.PdfDocument(data)
+        except pdfium.PdfiumError as exc:
+            if "password" in str(exc).lower():
+                raise ProcessingFailed("Password-protected PDFs are not supported.") from None
+            raise
+        try:
+            page_count = len(pdf)
+            _check_page_count(page_count)
+            pages: list[PageText] = []
+            total = 0
+            for index in range(page_count):
+                if time.monotonic() > deadline:
+                    raise ProcessingFailed("The PDF took too long to read.")
+                text = ""
+                try:
+                    page = pdf[index]
+                    try:
+                        textpage = page.get_textpage()
+                        try:
+                            text = textpage.get_text_bounded() or ""
+                        finally:
+                            textpage.close()
+                    finally:
+                        page.close()
+                except pdfium.PdfiumError:
+                    logger.warning("PDFium failed on page %d", index + 1)
+                text = _PDFIUM_SOFT_BREAKS.sub("", text)
+                total += len(text)
+                if total > settings.MAX_EXTRACTED_CHARS:
+                    raise ProcessingFailed("The document contains too much text to process.")
+                pages.append(PageText(index + 1, text))
+            return pages
+        finally:
+            pdf.close()
+
+
+def _extract_pdf_pypdf(data: bytes, deadline: float) -> list[PageText]:
     from pypdf import PdfReader
     from pypdf.errors import FileNotDecryptedError, PdfReadError
 
-    deadline = time.monotonic() + settings.PROCESSING_TIMEOUT_SECONDS / 2
     try:
         reader = PdfReader(io.BytesIO(data), strict=False)
         if reader.is_encrypted:
@@ -123,10 +196,7 @@ def _extract_pdf(data: bytes) -> list[PageText]:
             except (FileNotDecryptedError, NotImplementedError):
                 raise ProcessingFailed("Password-protected PDFs are not supported.") from None
         page_count = len(reader.pages)
-        if page_count == 0:
-            raise ProcessingFailed("The PDF has no pages.")
-        if page_count > settings.MAX_PDF_PAGES:
-            raise ProcessingFailed(f"The PDF has too many pages (maximum {settings.MAX_PDF_PAGES}).")
+        _check_page_count(page_count)
 
         pages: list[PageText] = []
         total = 0

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, SmallInteger, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.config import settings
@@ -80,6 +80,7 @@ class Document(Base):
     status: Mapped[str] = mapped_column(String(50), default=DocumentStatus.PROCESSING)
     processing_stage: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     page_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    processing_progress: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)  # 0-100
     content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # safe, user-facing text only
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

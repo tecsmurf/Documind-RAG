@@ -4,6 +4,7 @@ import { errorMessage } from '../api/client';
 import { CitationDialog, Composer, Message, StreamingMessage } from '../components/chat';
 import Dialog from '../components/Dialog';
 import DocumentCard, { UploadingCard } from '../components/DocumentCard';
+import ProcessingSteps from '../components/ProcessingSteps';
 import Icon from '../components/Icon';
 import Logo from '../components/Logo';
 import UploadZone from '../components/UploadZone';
@@ -57,6 +58,7 @@ export default function ChatPage() {
   }, [chat.messages, chat.stream]);
 
   const readyDocs = docs.documents.filter((d) => d.status === 'ready');
+  const processingDocs = docs.documents.filter((d) => d.status === 'processing');
   const hasDocs = docs.documents.length > 0 || docs.uploads.length > 0;
   const activeConv = chat.conversations.find((c) => c.id === chat.activeId);
   const streaming = Boolean(chat.stream);
@@ -69,6 +71,8 @@ export default function ChatPage() {
   );
 
   const onRetry = (doc) => {
+    // Re-send the file we still hold from this session; otherwise ask the user to pick it again.
+    if (docs.retryDocument(doc.id)) return;
     retryTarget.current = doc.id;
     retryInput.current?.click();
   };
@@ -106,10 +110,15 @@ export default function ChatPage() {
       }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
+        const handledByZone = e.defaultPrevented;
         e.preventDefault();
         dragDepth.current = 0;
         setDragging(false);
-        const files = Array.from(e.dataTransfer.files || []).filter((f) => !precheckFile(f));
+        if (handledByZone) return;
+        const all = Array.from(e.dataTransfer.files || []);
+        const rejected = all.find((f) => precheckFile(f));
+        setActionError(rejected ? `${rejected.name}: ${precheckFile(rejected)}` : '');
+        const files = all.filter((f) => !precheckFile(f));
         if (files.length) uploadFiles(files);
       }}
     >
@@ -138,7 +147,7 @@ export default function ChatPage() {
           {docs.loadError && <p className="inline-error">{docs.loadError}</p>}
           <ul className="doc-list">
             {docs.uploads.map((u) => (
-              <UploadingCard key={u.key} upload={u} onDismiss={docs.dismissUpload} />
+              <UploadingCard key={u.key} upload={u} onDismiss={docs.dismissUpload} onRetry={docs.retryUpload} />
             ))}
             {docs.documents.map((d) => (
               <DocumentCard key={d.id} doc={d} onDelete={(item) => setConfirm({ kind: 'document', item })} onRetry={onRetry} />
@@ -191,7 +200,7 @@ export default function ChatPage() {
             <Icon name="menu" />
           </button>
           <h1 className="topbar-title">{activeConv?.title || 'New conversation'}</h1>
-          <span className="topbar-chip" title="Documents available for answers">
+          <span className={`topbar-chip ${readyDocs.length ? '' : 'is-empty'}`} title="Documents available for answers">
             <span className="chip-dot" aria-hidden="true" />
             {readyDocs.length} {readyDocs.length === 1 ? 'document' : 'documents'} ready
           </span>
@@ -232,7 +241,20 @@ export default function ChatPage() {
                   ))}
                 </div>
               )}
-              {readyDocs.length === 0 && hasDocs && <p className="notice">Your documents are still processing. You can ask once one is ready.</p>}
+              {readyDocs.length === 0 && processingDocs.length > 0 && (
+                <div className="processing-panel" role="status">
+                  <p className="processing-panel-title">
+                    Indexing {processingDocs.length === 1 ? `“${processingDocs[0].filename}”` : `${processingDocs.length} documents`}
+                  </p>
+                  {processingDocs.slice(0, 3).map((d) => (
+                    <ProcessingSteps key={d.id} stage={d.processing_stage || 'uploading'} progress={d.processing_progress} />
+                  ))}
+                  <p className="processing-panel-note">Large PDFs can take a minute or two. You can ask as soon as one is ready.</p>
+                </div>
+              )}
+              {readyDocs.length === 0 && processingDocs.length === 0 && !docs.uploads.some((u) => !u.error) && hasDocs && (
+                <p className="notice notice-warn">None of your documents could be indexed. Use Retry in the library, or upload another file.</p>
+              )}
             </section>
           ) : (
             <div className="thread" aria-live="polite">
@@ -259,7 +281,13 @@ export default function ChatPage() {
             onStop={chat.stop}
             streaming={streaming}
             disabled={readyDocs.length === 0}
-            placeholder={readyDocs.length === 0 ? 'Upload a document to start asking questions' : 'Ask a question about your documents…'}
+            placeholder={
+              readyDocs.length > 0
+                ? 'Ask a question about your documents…'
+                : processingDocs.length > 0
+                  ? 'Your document is being indexed. You can ask in a moment…'
+                  : 'Upload a document to start asking questions'
+            }
           />
           <p className="composer-note">DocuMind answers from your documents only. Check citations for important decisions.</p>
         </div>

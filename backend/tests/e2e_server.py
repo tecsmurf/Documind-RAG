@@ -10,12 +10,17 @@ import os
 import uvicorn
 
 os.environ.setdefault("GOOGLE_API_KEY", "e2e-fake-key")
+# The fake has no quota: don't pace it like the real free tier.
+os.environ.setdefault("EMBEDDING_REQUESTS_PER_MINUTE", "100000")
+os.environ.setdefault("EMBEDDING_TOKENS_PER_MINUTE", "1000000000")
 
 from app.services import gemini  # noqa: E402
 from tests.helpers import fake_vector  # noqa: E402
 
 
 async def embed_texts(texts, task_type):
+    # E2E_EMBED_DELAY slows the fake down so progress UI can be seen/tested.
+    await asyncio.sleep(float(os.environ.get("E2E_EMBED_DELAY", "0")))
     return [fake_vector(t) for t in texts]
 
 

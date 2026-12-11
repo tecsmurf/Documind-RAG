@@ -44,6 +44,7 @@ class DocumentResponse(BaseModel):
     status: str
     processing_stage: Optional[str] = None
     page_count: Optional[int] = None
+    processing_progress: Optional[int] = None
     error_message: Optional[str] = None
     created_at: str
     updated_at: Optional[str] = None
@@ -72,6 +73,7 @@ def to_response(d: Document) -> DocumentResponse:
         status=d.status,
         processing_stage=d.processing_stage,
         page_count=d.page_count,
+        processing_progress=d.processing_progress if d.status == DocumentStatus.PROCESSING else None,
         error_message=d.error_message if d.status == DocumentStatus.ERROR else None,
         created_at=_iso(d.created_at),
         updated_at=_iso(d.updated_at),

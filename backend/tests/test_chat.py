@@ -3,6 +3,7 @@ import asyncio
 import json
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.database.connection import async_session
@@ -11,6 +12,7 @@ from app.models import Message
 from app.services import chat_service
 from app.services.chat_service import SYSTEM_PROMPT, build_contents
 from app.services.gemini import GeminiError
+from app.services.gemini import stream_generate as _REAL_STREAM_GENERATE  # captured before the fake is patched in
 from tests.helpers import parse_sse, register, upload
 
 DOC = (
@@ -225,3 +227,64 @@ async def test_concurrent_streams_do_not_starve_the_event_loop(client, fake_gemi
     assert (await client.get("/api/health")).status_code == 200
     assert asyncio.get_running_loop().time() - t0 < 0.1
     await stream
+
+
+async def test_chat_falls_back_when_model_is_retired(monkeypatch):
+    """gemini-2.0-flash was shut down; a retired model must not take chat down."""
+    from app.core.config import settings
+    from app.services import gemini as gemini_module
+
+    tried = []
+
+    async def fake_stream_model(model, system, contents):
+        tried.append(model)
+        if model == "retired-model":
+            raise GeminiError("model_unavailable", "gone")
+        yield f"answer from {model}"
+
+    monkeypatch.setattr(gemini_module, "_stream_model", fake_stream_model)
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "retired-model")
+    monkeypatch.setattr(settings, "GEMINI_FALLBACK_MODELS", "good-model,other-model")
+    settings.__dict__.pop("chat_models", None)
+    try:
+        out = [t async for t in _REAL_STREAM_GENERATE("sys", [])]
+    finally:
+        settings.__dict__.pop("chat_models", None)
+    assert out == ["answer from good-model"] and tried == ["retired-model", "good-model"]
+
+
+async def test_chat_does_not_fall_back_after_text_was_streamed(monkeypatch):
+    from app.core.config import settings
+    from app.services import gemini as gemini_module
+
+    async def fake_stream_model(model, system, contents):
+        yield "partial"
+        raise GeminiError("quota", "busy")
+
+    monkeypatch.setattr(gemini_module, "_stream_model", fake_stream_model)
+    monkeypatch.setattr(settings, "GEMINI_FALLBACK_MODELS", "good-model")
+    settings.__dict__.pop("chat_models", None)
+    got = []
+    try:
+        with pytest.raises(GeminiError):
+            async for t in _REAL_STREAM_GENERATE("sys", []):
+                got.append(t)
+    finally:
+        settings.__dict__.pop("chat_models", None)
+    assert got == ["partial"]
+
+
+def test_default_chat_model_is_not_retired():
+    from app.core.config import Settings
+
+    assert "gemini-2.0" not in Settings().GEMINI_MODEL
+
+
+def test_quota_error_parses_retry_delay_and_daily():
+    from app.services.gemini import _quota_details
+
+    class Exc(Exception):
+        details = {"error": {"details": [{"retryDelay": "37s"}]}}
+
+    assert _quota_details(Exc("429 RESOURCE_EXHAUSTED")) == (37.0, False)
+    assert _quota_details(Exception("Quota exceeded: GenerateRequestsPerDayPerProjectPerModel"))[1] is True

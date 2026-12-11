@@ -39,3 +39,14 @@ describe('processing steps', () => {
     expect(['uploading', 'extracting', 'chunking', 'embedding', 'indexing', 'ready'].map(stepIndex)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });
+
+describe('overallProgress', () => {
+  it('uses the server value during embedding and never goes below the stage floor', async () => {
+    const { overallProgress } = await import('../lib/steps');
+    expect(overallProgress('embedding', 55)).toBe(55);
+    expect(overallProgress('embedding', null)).toBe(15);
+    expect(overallProgress('indexing', 10)).toBe(96);
+    expect(overallProgress('uploading', null, 50)).toBe(1);
+    expect(overallProgress('ready', null)).toBe(100);
+  });
+});

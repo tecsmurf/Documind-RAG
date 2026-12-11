@@ -61,17 +61,27 @@ class Settings(BaseSettings):
 
     # Google Gemini (server-side only, never sent to the browser)
     GOOGLE_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    # gemini-2.0-flash was shut down by Google on 2026-06-01. Flash-Lite has the most
+    # generous free-tier quota; the fallbacks are tried when a model is retired (404)
+    # or out of quota (429) before any text was streamed.
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.6-flash,gemini-2.5-flash"
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     EMBEDDING_DIMENSIONS: int = 3072  # gemini-embedding-001 default output size
-    EMBEDDING_BATCH_SIZE: int = Field(default=50, ge=1, le=100)
+    EMBEDDING_BATCH_SIZE: int = Field(default=20, ge=1, le=100)
+    # Client-side pacing so large PDFs stay under the per-minute embedding quota
+    # (the free tier counts every text in a batch). Raise these on a paid tier.
+    EMBEDDING_REQUESTS_PER_MINUTE: int = Field(default=80, ge=1)
+    EMBEDDING_TOKENS_PER_MINUTE: int = Field(default=25_000, ge=1000)
+    # How long one embedding batch may keep waiting out 429s before giving up.
+    EMBEDDING_MAX_RATE_LIMIT_WAIT_SECONDS: float = 240.0
     GEMINI_TIMEOUT_SECONDS: float = 60.0
     GEMINI_MAX_RETRIES: int = Field(default=3, ge=0, le=6)
-    GEMINI_MAX_OUTPUT_TOKENS: int = 2048
+    GEMINI_MAX_OUTPUT_TOKENS: int = 4096
 
     # RAG
-    CHUNK_SIZE: int = Field(default=1200, ge=200, le=8000)  # characters
-    CHUNK_OVERLAP: int = Field(default=150, ge=0, le=2000)  # characters
+    CHUNK_SIZE: int = Field(default=1600, ge=200, le=8000)  # characters (~400 tokens)
+    CHUNK_OVERLAP: int = Field(default=200, ge=0, le=2000)  # characters
     TOP_K: int = Field(default=5, ge=1, le=20)
     MAX_CONTEXT_CHARS: int = 16000
     MAX_HISTORY_MESSAGES: int = 10
@@ -85,7 +95,8 @@ class Settings(BaseSettings):
     MAX_EXTRACTED_CHARS: int = 2_000_000
     MAX_CHUNKS_PER_DOCUMENT: int = 1500
     MAX_DOCUMENTS_PER_USER: int = 50
-    PROCESSING_TIMEOUT_SECONDS: float = 600.0
+    PROCESSING_TIMEOUT_SECONDS: float = 1800.0  # whole pipeline, incl. quota waits
+    EXTRACTION_TIMEOUT_SECONDS: float = 300.0
     MAX_CONCURRENT_INGESTIONS: int = 2
 
     # CORS: comma-separated exact origins, e.g. https://documind.vercel.app
@@ -121,6 +132,11 @@ class Settings(BaseSettings):
     @property
     def max_file_size_bytes(self) -> int:
         return self.MAX_FILE_SIZE_MB * 1024 * 1024
+
+    @cached_property
+    def chat_models(self) -> list[str]:
+        models = [self.GEMINI_MODEL.strip()] + [m.strip() for m in self.GEMINI_FALLBACK_MODELS.split(",")]
+        return list(dict.fromkeys(m for m in models if m))
 
     @cached_property
     def allowed_origins(self) -> list[str]:

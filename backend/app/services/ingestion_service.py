@@ -15,7 +15,11 @@ Integrity rules:
 - Every failure sets status=error with a safe, user-facing message (never a
   raw exception string).
 - Bounded by MAX_CONCURRENT_INGESTIONS and PROCESSING_TIMEOUT_SECONDS.
-- Documents orphaned by a restart are reaped to `error` (reap_stale_documents).
+- A running pipeline touches updated_at every HEARTBEAT_SECONDS (also while it
+  waits out Gemini quota), so a document whose heartbeat stopped for
+  STALE_AFTER_SECONDS was orphaned by a restart and is reaped to `error`
+  (reap_stale_documents) within minutes instead of after the full timeout.
+- processing_progress (0-100) is real: it advances per embedded batch.
 """
 import asyncio
 import logging
@@ -35,6 +39,18 @@ logger = logging.getLogger(__name__)
 
 GENERIC_FAILURE = "Document processing failed. Try uploading the document again."
 STALE_MESSAGE = "Processing was interrupted. Try uploading the document again."
+
+HEARTBEAT_SECONDS = 30.0
+STALE_AFTER_SECONDS = 300.0
+
+# Rough share of total time per stage, for a single progress number.
+_PROGRESS = {
+    ProcessingStage.UPLOADING: 2,
+    ProcessingStage.EXTRACTING: 5,
+    ProcessingStage.CHUNKING: 12,
+    ProcessingStage.EMBEDDING: 15,  # embedding moves 15 → 95
+    ProcessingStage.INDEXING: 96,
+}
 
 _semaphore: asyncio.Semaphore | None = None
 _tasks: set[asyncio.Task] = set()
@@ -66,10 +82,34 @@ async def _set_stage(document_id: int, stage: str, **fields) -> bool:
         result = await db.execute(
             update(Document)
             .where(Document.id == document_id, Document.status == DocumentStatus.PROCESSING)
-            .values(processing_stage=stage, updated_at=datetime.now(timezone.utc), **fields)
+            .values(
+                processing_stage=stage,
+                processing_progress=fields.pop("progress", _PROGRESS.get(stage)),
+                updated_at=datetime.now(timezone.utc),
+                **fields,
+            )
         )
         await db.commit()
         return result.rowcount > 0
+
+
+async def _touch(document_id: int, **fields) -> None:
+    async with async_session() as db:
+        await db.execute(
+            update(Document)
+            .where(Document.id == document_id, Document.status == DocumentStatus.PROCESSING)
+            .values(updated_at=datetime.now(timezone.utc), **fields)
+        )
+        await db.commit()
+
+
+async def _heartbeat(document_id: int) -> None:
+    while True:
+        await asyncio.sleep(HEARTBEAT_SECONDS)
+        try:
+            await _touch(document_id)
+        except Exception:  # noqa: BLE001 - a missed heartbeat is not fatal
+            logger.warning("Heartbeat failed for document %s", document_id, exc_info=True)
 
 
 async def _mark_error(document_id: int, message: str) -> None:
@@ -92,6 +132,7 @@ async def _mark_error(document_id: int, message: str) -> None:
 
 
 async def process_document(document_id: int, data: bytes, file_type: str) -> None:
+    heartbeat = asyncio.create_task(_heartbeat(document_id))
     try:
         async with asyncio.timeout(settings.PROCESSING_TIMEOUT_SECONDS):
             async with _get_semaphore():
@@ -100,7 +141,7 @@ async def process_document(document_id: int, data: bytes, file_type: str) -> Non
         await _mark_error(document_id, exc.message)
     except GeminiError as exc:
         logger.warning("Embedding failed for document %s: %s", document_id, exc.kind)
-        await _mark_error(document_id, f"Could not create embeddings. {exc.user_message}")
+        await _mark_error(document_id, _embedding_failure_message(exc))
     except TimeoutError:
         await _mark_error(document_id, "Processing took too long. Try a smaller document.")
     except asyncio.CancelledError:
@@ -109,6 +150,19 @@ async def process_document(document_id: int, data: bytes, file_type: str) -> Non
     except Exception:
         logger.exception("Unexpected ingestion failure for document %s", document_id)
         await _mark_error(document_id, GENERIC_FAILURE)
+    finally:
+        heartbeat.cancel()
+
+
+def _embedding_failure_message(exc: GeminiError) -> str:
+    if exc.kind == "daily_quota":
+        return "The free daily AI quota has been used up, so this document could not be indexed. Try again tomorrow."
+    if exc.kind == "quota":
+        return (
+            "The AI service stayed over its rate limit while indexing this document. "
+            "Wait a few minutes and retry, or upload a smaller document."
+        )
+    return f"Could not create embeddings. {exc.user_message}"
 
 
 async def _run_pipeline(document_id: int, data: bytes, file_type: str) -> None:
@@ -129,7 +183,10 @@ async def _run_pipeline(document_id: int, data: bytes, file_type: str) -> None:
 
     if not await _set_stage(document_id, ProcessingStage.EMBEDDING):
         return
-    vectors = await get_document_embeddings([c["content"] for c in chunks])
+    async def on_progress(done: int, total: int) -> None:
+        await _touch(document_id, processing_progress=15 + int(80 * done / max(total, 1)))
+
+    vectors = await get_document_embeddings([c["content"] for c in chunks], on_progress=on_progress)
     if len(vectors) != len(chunks):  # defensive: never store chunks without embeddings
         raise ProcessingFailed(GENERIC_FAILURE)
 
@@ -156,14 +213,15 @@ async def _run_pipeline(document_id: int, data: bytes, file_type: str) -> None:
             doc.total_chunks = len(chunks)
             doc.status = DocumentStatus.READY
             doc.processing_stage = ProcessingStage.READY
+            doc.processing_progress = 100
             doc.error_message = None
             doc.updated_at = datetime.now(timezone.utc)
     logger.info("Document %s ready with %d chunks", document_id, len(chunks))
 
 
 async def reap_stale_documents(user_id: int | None = None) -> int:
-    """Mark documents stuck in `processing` past the timeout as error."""
-    cutoff = datetime.now(timezone.utc) - timedelta(seconds=settings.PROCESSING_TIMEOUT_SECONDS + 60)
+    """Mark documents whose pipeline stopped heartbeating (e.g. after a restart) as error."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=STALE_AFTER_SECONDS)
     stmt = (
         update(Document)
         .where(Document.status == DocumentStatus.PROCESSING, Document.updated_at < cutoff)
