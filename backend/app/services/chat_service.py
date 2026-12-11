@@ -136,7 +136,10 @@ def finalize_answer(raw: str, citations: list[dict]) -> tuple[str, list[dict]]:
         n = int(match.group(1))
         if n in by_index and n not in used:
             used.append(n)
-    if not citations or (not used and is_not_found(body)):
+    bare = " ".join(_MARKER.sub("", body).split())
+    refusal_only = is_not_found(bare) and len(bare) <= len(NOT_FOUND_ANSWER) + 40
+    if not citations or refusal_only or (not used and is_not_found(body)):
+        # A refusal stays a refusal even if the model tacked a [n] marker onto it.
         return NOT_FOUND_ANSWER, []
     body = _MARKER.sub(lambda m: m.group(0) if int(m.group(1)) in by_index else "", body).strip()
     if not used:  # answered without markers: attribute to the best-matching passage

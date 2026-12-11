@@ -178,6 +178,13 @@ def test_finalize_answer_rules():
     # refusal
     assert finalize_answer("I couldn't find this in your uploaded materials.", cites) == (NOT_FOUND_ANSWER, [])
     assert is_not_found("i COULD NOT find this in your uploaded materials")
+    # a refusal with a stray marker is still a refusal, with no sources
+    assert finalize_answer("I couldn't find this in your uploaded materials [1].", cites) == (NOT_FOUND_ANSWER, [])
+    # a partial answer that mentions what is missing keeps its source
+    content, used = finalize_answer(
+        "Auxin makes shoots bend towards light [3]. The rest is not in your uploaded materials.", cites
+    )
+    assert content.endswith("Source: B.docx, section 'X'") and [c["index"] for c in used] == [3]
 
 
 def test_prompt_demands_short_grounded_answers():
