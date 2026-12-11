@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { precheckFile, MAX_UPLOAD_MB } from '../lib/format';
+import { ACCEPTED_FILE_TYPES, precheckFile, MAX_UPLOAD_MB } from '../lib/format';
+import { COPY } from '../lib/brand';
 import Icon from './Icon';
 import { FloatingDocument } from './three-d';
 
@@ -56,8 +57,8 @@ export default function UploadZone({ onFiles, variant = 'hero', disabled = false
           </div>
         )}
         <div className="dropzone-copy">
-          <p className="dropzone-title">{variant === 'hero' ? 'Drop your study notes here' : 'Add notes'}</p>
-          <p className="dropzone-sub">PDF · Word (.docx), up to {MAX_UPLOAD_MB} MB</p>
+          <p className="dropzone-title">{variant === 'hero' ? COPY.dropTitle : COPY.dropTitleCompact}</p>
+          <p className="dropzone-sub">{COPY.dropFormats}, up to {MAX_UPLOAD_MB} MB</p>
         </div>
         <button type="button" className={variant === 'hero' ? 'btn btn-primary' : 'btn btn-soft btn-sm'} disabled={disabled}
           onClick={() => inputRef.current?.click()}>
@@ -66,7 +67,7 @@ export default function UploadZone({ onFiles, variant = 'hero', disabled = false
         <input
           ref={inputRef}
           type="file"
-          accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+          accept={ACCEPTED_FILE_TYPES}
           multiple
           hidden
           onChange={(e) => {
