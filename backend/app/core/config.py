@@ -108,6 +108,26 @@ class Settings(BaseSettings):
     EXTRACTION_TIMEOUT_SECONDS: float = 300.0
     MAX_CONCURRENT_INGESTIONS: int = 2
 
+    # Password reset
+    # Where reset links point. Defaults to the first ALLOWED_ORIGINS entry.
+    FRONTEND_URL: str = ""
+    PASSWORD_RESET_TOKEN_MINUTES: int = Field(default=30, ge=5, le=24 * 60)
+
+    # Outgoing email (password reset). EMAIL_PROVIDER picks the sender:
+    #   resend → RESEND_API_KEY + EMAIL_FROM
+    #   smtp   → SMTP_HOST (+ SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, SMTP_SECURITY) + EMAIL_FROM
+    #   console → prints the email to the server log (development only)
+    #   empty  → "console" outside production; in production no email is sent and a warning is logged.
+    EMAIL_PROVIDER: Literal["", "console", "smtp", "resend"] = ""
+    EMAIL_FROM: str = ""  # e.g. "neurodocs <no-reply@yourdomain.com>"
+    RESEND_API_KEY: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_SECURITY: Literal["starttls", "ssl", "none"] = "starttls"
+    EMAIL_TIMEOUT_SECONDS: float = 15.0
+
     # CORS: comma-separated exact origins, e.g. https://documind.vercel.app
     ALLOWED_ORIGINS: str = ""
 
@@ -128,8 +148,17 @@ class Settings(BaseSettings):
     CHAT_RATE_REFILL_SECONDS: float = 6.0  # 10 per minute sustained
     CONVERSATION_RATE_CAPACITY: int = 30
     CONVERSATION_RATE_REFILL_SECONDS: float = 10.0
+    FORGOT_PASSWORD_IP_RATE_CAPACITY: int = 5
+    FORGOT_PASSWORD_IP_RATE_REFILL_SECONDS: float = 720.0  # 5 per hour per IP
+    FORGOT_PASSWORD_EMAIL_RATE_CAPACITY: int = 3
+    FORGOT_PASSWORD_EMAIL_RATE_REFILL_SECONDS: float = 1200.0  # 3 emails per hour per address
+    RESET_PASSWORD_IP_RATE_CAPACITY: int = 10
+    RESET_PASSWORD_IP_RATE_REFILL_SECONDS: float = 60.0
 
-    @field_validator("DATABASE_URL", "SECRET_KEY", "GOOGLE_API_KEY", "ALLOWED_ORIGINS", "REDIS_URL")
+    @field_validator(
+        "DATABASE_URL", "SECRET_KEY", "GOOGLE_API_KEY", "ALLOWED_ORIGINS", "REDIS_URL",
+        "FRONTEND_URL", "EMAIL_FROM", "RESEND_API_KEY", "SMTP_HOST", "SMTP_USERNAME",
+    )
     @classmethod
     def _strip(cls, v: str) -> str:
         return v.strip()
@@ -150,6 +179,22 @@ class Settings(BaseSettings):
     @cached_property
     def allowed_origins(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def frontend_url(self) -> str:
+        url = self.FRONTEND_URL.rstrip("/")
+        if url:
+            return url
+        if self.allowed_origins:
+            return self.allowed_origins[0]
+        return "" if self.is_production else "http://localhost:5173"
+
+    @property
+    def email_provider(self) -> str:
+        """The sender actually used: '' means email is not configured."""
+        if self.EMAIL_PROVIDER:
+            return self.EMAIL_PROVIDER
+        return "" if self.is_production else "console"
 
     @property
     def allowed_origin_regex(self) -> str | None:
@@ -181,8 +226,16 @@ class Settings(BaseSettings):
                 problems.append(
                     "WEB_CONCURRENCY > 1 needs REDIS_URL so rate limits are shared between workers."
                 )
+            if self.EMAIL_PROVIDER == "console":
+                problems.append("EMAIL_PROVIDER=console would write reset links to the log; use resend or smtp.")
+            if self.FRONTEND_URL and not self.FRONTEND_URL.startswith("https://"):
+                problems.append("FRONTEND_URL must be an https:// URL in production.")
             if not self.DB_SSL_VERIFY:
                 problems.append("DB_SSL_VERIFY must stay enabled in production.")
+        if self.EMAIL_PROVIDER == "resend" and not (self.RESEND_API_KEY and self.EMAIL_FROM):
+            problems.append("EMAIL_PROVIDER=resend needs RESEND_API_KEY and EMAIL_FROM.")
+        if self.EMAIL_PROVIDER == "smtp" and not (self.SMTP_HOST and self.EMAIL_FROM):
+            problems.append("EMAIL_PROVIDER=smtp needs SMTP_HOST and EMAIL_FROM.")
         if self.CHUNK_OVERLAP >= self.CHUNK_SIZE:
             problems.append("CHUNK_OVERLAP must be smaller than CHUNK_SIZE.")
         if problems:

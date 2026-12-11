@@ -713,6 +713,26 @@ a {
   gap: 16px;
 }
 
+.field-extra {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+  font-size: 13px;
+}
+
+.field-extra a {
+  color: var(--deep);
+  font-weight: 600;
+}
+
+.field-extra a:hover {
+  text-decoration: underline;
+}
+
+.auth-form .btn-block {
+  text-decoration: none;
+}
+
 .auth-foot {
   margin-top: 20px;
   text-align: center;

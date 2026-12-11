@@ -13,6 +13,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const expired = location.state?.expired;
+  const passwordReset = location.state?.passwordReset;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -39,7 +40,10 @@ export default function LoginPage() {
       }
     >
       <form onSubmit={submit} className="auth-form" noValidate={false}>
-        {expired && !error && <p className="notice">Your session ended. Please sign in again.</p>}
+        {passwordReset && !error && (
+          <p className="notice" role="status">Your password has been changed. Sign in with your new password.</p>
+        )}
+        {expired && !passwordReset && !error && <p className="notice">Your session ended. Please sign in again.</p>}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -49,6 +53,11 @@ export default function LoginPage() {
           onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@company.com" />
         <Field label="Password" type="password" autoComplete="current-password" required value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Your password" />
+        <div className="field-extra">
+          <Link to="/forgot-password" state={{ email: form.email }}>
+            Forgot password?
+          </Link>
+        </div>
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? <span className="spinner" aria-hidden="true" /> : null}
           {busy ? 'Signing in…' : 'Sign in'}
