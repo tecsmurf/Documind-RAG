@@ -11,3 +11,5 @@ dist/
 !.env.example
 .pytest_cache/
 coverage/
+backend/tests/eval/results/
+frontend/test-results/

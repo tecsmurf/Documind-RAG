@@ -37,6 +37,7 @@ async def search_chunks(
             Chunk.content,
             Chunk.chunk_index,
             Chunk.page_number,
+            Chunk.chunk_metadata,
             Document.filename,
             distance,
         )
@@ -60,6 +61,7 @@ async def search_chunks(
             "content": r.content,
             "chunk_index": r.chunk_index,
             "page_number": r.page_number,
+            "metadata": r.chunk_metadata or {},
             "filename": r.filename,
             "similarity": max(-1.0, min(1.0, 1.0 - float(r.distance))) if r.distance is not None else 0.0,
         }
@@ -76,6 +78,16 @@ async def retrieve_relevant_chunks(
 ) -> list[dict]:
     embedding = await get_query_embedding(query)
     return await search_chunks(db, embedding, user_id, document_ids, top_k)
+
+
+def filter_relevant(chunks: list[dict], min_score: float | None = None) -> list[dict]:
+    """
+    The refusal gate. Drop passages whose cosine similarity to the question is
+    below MIN_RELEVANCE_SCORE. When nothing survives, the caller answers with the
+    fixed not-found message instead of letting the model guess.
+    """
+    threshold = settings.MIN_RELEVANCE_SCORE if min_score is None else min_score
+    return [c for c in chunks if c["similarity"] >= threshold]
 
 
 def select_context_chunks(chunks: list[dict], max_chars: int | None = None) -> list[dict]:

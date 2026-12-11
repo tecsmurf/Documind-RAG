@@ -16,13 +16,14 @@ export function formatDate(iso) {
     : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 
-export const ALLOWED_TYPES = ['pdf', 'txt', 'md'];
+export const ALLOWED_TYPES = ['pdf', 'docx', 'txt', 'md'];
 export const MAX_UPLOAD_MB = Number(import.meta.env.VITE_MAX_UPLOAD_MB) || 10;
 
 /** Client-side pre-check for fast feedback only; the server re-validates everything. */
 export function precheckFile(file) {
   const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
-  if (!ALLOWED_TYPES.includes(ext)) return 'Only PDF, TXT and MD files are supported.';
+  if (ext === 'doc') return 'Old .doc files are not supported. Save it as .docx and upload again.';
+  if (!ALLOWED_TYPES.includes(ext)) return 'Only PDF and Word (.docx) files are supported (TXT and MD work too).';
   if (file.size === 0) return 'This file is empty.';
   if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return `This file is larger than ${MAX_UPLOAD_MB} MB.`;
   return '';

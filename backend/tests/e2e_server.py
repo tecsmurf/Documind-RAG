@@ -13,6 +13,9 @@ os.environ.setdefault("GOOGLE_API_KEY", "e2e-fake-key")
 # The fake has no quota: don't pace it like the real free tier.
 os.environ.setdefault("EMBEDDING_REQUESTS_PER_MINUTE", "100000")
 os.environ.setdefault("EMBEDDING_TOKENS_PER_MINUTE", "1000000000")
+# The fake bag-of-words embedding is not on Gemini's similarity scale: disable the gate.
+os.environ.setdefault("MIN_RELEVANCE_SCORE", "0")
+os.environ.setdefault("REGISTER_RATE_CAPACITY", "100")  # E2E registers many test users
 
 from app.services import gemini  # noqa: E402
 from tests.helpers import fake_vector  # noqa: E402
@@ -26,6 +29,9 @@ async def embed_texts(texts, task_type):
 
 async def stream_generate(system_instruction, contents):
     question = contents[-1].parts[0].text.rsplit("<user_question>", 1)[-1].split("</user_question>")[0].strip()
+    if "world cup" in question.lower():  # lets E2E check the grounded refusal UI
+        yield "I couldn't find this in your uploaded materials."
+        return
     answer = (
         f"**Fake answer (E2E mode)** to: _{question}_\n\n"
         "- The most relevant passage is cited here [1].\n"

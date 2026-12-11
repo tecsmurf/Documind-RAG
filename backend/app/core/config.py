@@ -79,10 +79,18 @@ class Settings(BaseSettings):
     GEMINI_MAX_RETRIES: int = Field(default=3, ge=0, le=6)
     GEMINI_MAX_OUTPUT_TOKENS: int = 4096
 
+    # Answer generation. The LLM sits behind app.services.llm.generate_answer();
+    # LLM_PROVIDER picks the adapter ("gemini" is built in). Embeddings stay on Gemini.
+    LLM_PROVIDER: str = "gemini"
+
     # RAG
     CHUNK_SIZE: int = Field(default=1600, ge=200, le=8000)  # characters (~400 tokens)
     CHUNK_OVERLAP: int = Field(default=200, ge=0, le=2000)  # characters
     TOP_K: int = Field(default=5, ge=1, le=20)
+    # Refusal gate: passages whose cosine similarity to the question is below this
+    # are ignored. If none is left, the answer is the fixed "not found" message and
+    # the LLM is never called. See README "How neurodocs avoids made-up answers".
+    MIN_RELEVANCE_SCORE: float = Field(default=0.55, ge=0.0, le=1.0)
     MAX_CONTEXT_CHARS: int = 16000
     MAX_HISTORY_MESSAGES: int = 10
     MAX_HISTORY_CHARS: int = 8000
@@ -92,6 +100,7 @@ class Settings(BaseSettings):
     # Upload / processing limits (Render free tier has 512 MB RAM)
     MAX_FILE_SIZE_MB: int = Field(default=10, ge=1, le=100)
     MAX_PDF_PAGES: int = 500
+    MAX_DOCX_UNCOMPRESSED_MB: int = Field(default=60, ge=1, le=500)  # ZIP-bomb guard for .docx
     MAX_EXTRACTED_CHARS: int = 2_000_000
     MAX_CHUNKS_PER_DOCUMENT: int = 1500
     MAX_DOCUMENTS_PER_USER: int = 50

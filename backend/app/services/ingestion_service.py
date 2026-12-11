@@ -31,7 +31,9 @@ from app.core.config import settings
 from app.database.connection import async_session
 from app.models import Chunk, Document
 from app.models.models import DocumentStatus, ProcessingStage
+from app.services.citations import chunk_metadata
 from app.services.document_service import ProcessingFailed, chunk_pages, extract_pages
+from app.services.docx_service import chunk_docx, extract_docx
 from app.services.embedding_service import get_document_embeddings
 from app.services.gemini import GeminiError
 
@@ -169,13 +171,21 @@ async def _run_pipeline(document_id: int, data: bytes, file_type: str) -> None:
     if not await _set_stage(document_id, ProcessingStage.EXTRACTING):
         return
     # Parsing is CPU-bound; keep it off the event loop.
-    pages = await asyncio.to_thread(extract_pages, data, file_type)
-    page_count = sum(1 for p in pages if p.page_number is not None) or None
+    if file_type == "docx":
+        # Word: chunks follow the heading outline and carry section / paragraph metadata.
+        content = await asyncio.to_thread(extract_docx, data)
+        if not await _set_stage(document_id, ProcessingStage.CHUNKING):
+            return
+        chunks = await asyncio.to_thread(chunk_docx, content)
+        del content
+    else:
+        pages = await asyncio.to_thread(extract_pages, data, file_type)
+        page_count = sum(1 for p in pages if p.page_number is not None) or None
 
-    if not await _set_stage(document_id, ProcessingStage.CHUNKING, page_count=page_count):
-        return
-    chunks = await asyncio.to_thread(chunk_pages, pages)
-    del pages
+        if not await _set_stage(document_id, ProcessingStage.CHUNKING, page_count=page_count):
+            return
+        chunks = await asyncio.to_thread(chunk_pages, pages)
+        del pages
     if not chunks:
         if file_type == "pdf":
             raise ProcessingFailed("No readable text found. Scanned (image-only) PDFs are not supported.")
@@ -206,6 +216,8 @@ async def _run_pipeline(document_id: int, data: bytes, file_type: str) -> None:
                     content=c["content"],
                     chunk_index=c["chunk_index"],
                     page_number=c["page_number"],
+                    # Citation metadata on every chunk: file name + page (PDF) or section (Word).
+                    chunk_metadata=chunk_metadata(doc.filename, c["page_number"], c.get("metadata")),
                     embedding=v,
                 )
                 for c, v in zip(chunks, vectors)

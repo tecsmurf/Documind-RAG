@@ -21,13 +21,14 @@ from google.genai import errors as genai_errors
 from google.genai import types
 
 from app.core.config import settings
+from app.services.llm import LLMError
 
 logger = logging.getLogger(__name__)
 
 _client: genai.Client | None = None
 
 
-class GeminiError(Exception):
+class GeminiError(LLMError):
     """Gemini failure with a message that is safe to show to users.
 
     retry_after: seconds Google asked us to wait (429 RetryInfo), when known.
@@ -35,9 +36,7 @@ class GeminiError(Exception):
     """
 
     def __init__(self, kind: str, user_message: str, retry_after: float | None = None, daily: bool = False):
-        super().__init__(kind)
-        self.kind = kind
-        self.user_message = user_message
+        super().__init__(kind, user_message)
         self.retry_after = retry_after
         self.daily = daily
 
