@@ -232,3 +232,13 @@ def test_config_validation_for_email():
         Settings(**base, FRONTEND_URL="http://app.example.com").validate_for_startup()
     s = Settings(**base)
     assert s.frontend_url == "https://app.example.com" and s.email_provider == ""
+
+
+async def test_readiness_reports_email_without_failing(client, monkeypatch):
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "")
+    r = await client.get("/api/health/ready")
+    assert r.json()["features"] == {"password_reset_email": False}  # console sender doesn't count
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "resend")
+    r = await client.get("/api/health/ready")
+    assert r.json()["features"] == {"password_reset_email": True}
+    assert "re_" not in r.text
