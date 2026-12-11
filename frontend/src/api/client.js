@@ -115,6 +115,8 @@ export const authAPI = {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
   },
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }, { skipAuth: true }),
+  resetPassword: ({ token, password }) => api.post('/auth/reset-password', { token, password }, { skipAuth: true }),
   me: () => api.get('/auth/me'),
   logout: () => api.post('/auth/logout'),
 };

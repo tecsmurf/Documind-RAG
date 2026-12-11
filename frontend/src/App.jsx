@@ -6,6 +6,8 @@ import { AuthProvider } from './hooks/AuthProvider';
 import { useAuth } from './hooks/authContext';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 
 // The workspace (markdown renderer, chat) loads separately so the sign-in screen stays light.
 const ChatPage = lazy(() => import('./pages/ChatPage'));
@@ -52,6 +54,9 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<PublicOnlyRoute><LoginPage /></PublicOnlyRoute>} />
           <Route path="/register" element={<PublicOnlyRoute><RegisterPage /></PublicOnlyRoute>} />
+          <Route path="/forgot-password" element={<PublicOnlyRoute><ForgotPasswordPage /></PublicOnlyRoute>} />
+          {/* Not public-only: a signed-in user can still follow a reset link from their inbox. */}
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/chat" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/chat/:conversationId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
           <Route path="/" element={<Navigate to="/chat" replace />} />

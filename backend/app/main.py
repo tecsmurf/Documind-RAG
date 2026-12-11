@@ -3,7 +3,7 @@ DocuMind — FastAPI application
 ==============================
 
     React (Vercel) ──REST + SSE──► FastAPI (Render)
-                                     ├── /api/auth       JWT auth, rate-limited login
+                                     ├── /api/auth       JWT auth, rate-limited login, password reset
                                      ├── /api/documents  upload → extract → chunk → embed → pgvector
                                      ├── /api/chat       user-scoped retrieval → Gemini → SSE
                                      └── /api/health     liveness + readiness
@@ -36,6 +36,8 @@ async def lifespan(app: FastAPI):
     reaped = await reap_stale_documents()
     if reaped:
         logger.warning("Marked %d interrupted document(s) as error", reaped)
+    if not settings.email_provider:
+        logger.warning("EMAIL_PROVIDER is not set: password reset emails will not be sent.")
     logger.info("DocuMind started (environment=%s)", settings.ENVIRONMENT)
     yield
     await wait_for_ingestions()

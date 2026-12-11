@@ -7,6 +7,7 @@ Database models
     chunks         → text chunks with 3072-dim Gemini embeddings (pgvector)
     conversations  → chat sessions
     messages       → chat messages with citations and a completion status
+    password_reset_tokens → hashed, single-use, expiring reset tokens
 
 Every user-owned row hangs off users.id (documents, conversations) and every
 child row hangs off its owner (chunks → documents, messages → conversations),
@@ -137,3 +138,15 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     conversation: Mapped["Conversation"] = relationship("Conversation", back_populates="messages")
+
+
+class PasswordResetToken(Base):
+    """Single-use, expiring password reset token. Only its SHA-256 hash is stored."""
+
+    __tablename__ = "password_reset_tokens"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

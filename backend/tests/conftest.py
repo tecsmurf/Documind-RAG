@@ -98,7 +98,7 @@ def fake_gemini(monkeypatch, request):
 @pytest.fixture(autouse=True)
 async def clean_state(fake_gemini):
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE users, documents, chunks, conversations, messages RESTART IDENTITY CASCADE"))
+        await conn.execute(text("TRUNCATE users, documents, chunks, conversations, messages, password_reset_tokens RESTART IDENTITY CASCADE"))
     await limiter.reset()
     embedding_service.reset_limiter()
     # The bag-of-words fake embedding has a different similarity scale from Gemini,

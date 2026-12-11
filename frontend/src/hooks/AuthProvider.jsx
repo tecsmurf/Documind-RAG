@@ -74,9 +74,16 @@ export function AuthProvider({ children }) {
     setStatus('signed-out');
   }, []);
 
+  /** Forget the local session without calling the API (e.g. after a password reset revoked it). */
+  const endSession = useCallback(() => {
+    tokenStore.clear();
+    setUser(null);
+    setStatus('signed-out');
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading: status === 'checking', login, register, logout }),
-    [user, status, login, register, logout],
+    () => ({ user, loading: status === 'checking', login, register, logout, endSession }),
+    [user, status, login, register, logout, endSession],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

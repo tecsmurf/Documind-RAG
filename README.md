@@ -99,6 +99,21 @@ On Render the app defaults to `ENVIRONMENT=production` and refuses to start if a
 
 **If `GEMINI_MODEL=gemini-2.0-flash` is set on Render, delete it** (that model no longer exists, so every chat answer fails).
 
+### Password reset email
+
+"Forgot password?" emails a single-use link that expires after 30 minutes. Pick one sender on Render:
+
+| Variable | Resend (simplest) | SMTP (Gmail app password, Brevo, Mailgun, SES…) |
+|---|---|---|
+| `EMAIL_PROVIDER` | `resend` | `smtp` |
+| `EMAIL_FROM` | `neurodocs <no-reply@your-verified-domain>` | an address your SMTP account may send from |
+| `RESEND_API_KEY` | from resend.com → API Keys | |
+| `SMTP_HOST` / `SMTP_PORT` | | e.g. `smtp.gmail.com` / `587` |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | | account / app password |
+| `SMTP_SECURITY` | | `starttls` (587) or `ssl` (465) |
+
+Optional: `FRONTEND_URL` (where links point; defaults to the first `ALLOWED_ORIGINS` entry), `PASSWORD_RESET_TOKEN_MINUTES` (default 30). Without a sender the app still starts, logs a warning, and simply sends no reset emails. Locally (development) the email, link included, is printed to the backend log.
+
 Vercel (frontend): `VITE_API_URL=https://<your-render-service>.onrender.com`, then **redeploy** (Vite bakes it in at build time). If the backend URL changes, also update `connect-src` in `frontend/vercel.json`.
 
 ## API
@@ -109,6 +124,8 @@ Vercel (frontend): `VITE_API_URL=https://<your-render-service>.onrender.com`, th
 | POST | /api/auth/login | Login (form: username=email, password) |
 | GET | /api/auth/me | Current user |
 | POST | /api/auth/logout | Revoke all of the user's tokens |
+| POST | /api/auth/forgot-password | Email a reset link (same 202 answer for every email) |
+| POST | /api/auth/reset-password | Set a new password from a link; signs out every session |
 | POST | /api/documents/upload | Validate and queue a document |
 | GET | /api/documents | List documents (status, stage, chunks, pages) |
 | GET | /api/documents/{id} | One document |
