@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { docsAPI, errorMessage } from '../api/client';
+import { APP_NAME } from '../lib/brand';
 import Dialog from './Dialog';
 import Icon from './Icon';
 import Markdown from './Markdown';
@@ -139,7 +140,7 @@ export function Message({ message, onCite }) {
         </span>
       )}
       <div className="msg-body">
-        <h3 className="visually-hidden">{isUser ? 'You asked' : 'neurodocs answered'}</h3>
+        <h3 className="visually-hidden">{isUser ? 'You asked' : `${APP_NAME} answered`}</h3>
         {isUser ? (
           <p className="msg-text">{message.content}</p>
         ) : isNotFound(message.content) ? (

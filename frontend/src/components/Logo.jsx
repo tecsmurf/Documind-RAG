@@ -1,5 +1,8 @@
-/** neurodocs mark: two stacked pages with a spark, drawn in CSS 3D. */
+import { APP_NAME, splitName } from '../lib/brand';
+
+/** App mark: two stacked pages with a spark, drawn in CSS 3D. The name comes from VITE_APP_NAME. */
 export default function Logo({ size = 'md', withText = true }) {
+  const [head, tail] = splitName(APP_NAME);
   return (
     <span className={`logo logo-${size}`}>
       <span className="logo-mark" aria-hidden="true">
@@ -9,7 +12,8 @@ export default function Logo({ size = 'md', withText = true }) {
       </span>
       {withText && (
         <span className="logo-text">
-          neuro<span>docs</span>
+          {head}
+          {tail && <span>{tail}</span>}
         </span>
       )}
     </span>

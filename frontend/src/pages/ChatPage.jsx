@@ -12,7 +12,8 @@ import { Scene } from '../components/three-d';
 import { useAuth } from '../hooks/authContext';
 import { useChat } from '../hooks/useChat';
 import { useDocuments } from '../hooks/useDocuments';
-import { formatDate, precheckFile } from '../lib/format';
+import { COPY } from '../lib/brand';
+import { ACCEPTED_FILE_TYPES, formatDate, precheckFile } from '../lib/format';
 
 const HERO_SCENE = [
   { id: 'h-pdf', type: 'document', x: 6, y: 10, depth: 0.7, rotate: -12, props: { label: 'PDF', size: 0.75 }, hideBelow: 'md' },
@@ -20,8 +21,6 @@ const HERO_SCENE = [
   { id: 'h-vec', type: 'vector', x: 86, y: 70, depth: 0.5, rotate: 8, delay: 2, props: { size: 0.7 }, hideBelow: 'lg' },
   { id: 'h-orb', type: 'orb', x: 4, y: 74, depth: 0.4, delay: 1.5, props: { label: 'Search', tone: 'cyan', size: 0.6 }, hideBelow: 'lg' },
 ];
-
-const SUGGESTIONS = ['What are the key definitions in my notes?', 'Explain the main process in my notes step by step', 'What are the most important facts to revise?'];
 
 export default function ChatPage() {
   const { user, logout } = useAuth();
@@ -216,8 +215,8 @@ export default function ChatPage() {
               <Scene items={HERO_SCENE} className="hero-scene" />
               <div className="hero-copy">
                 <p className="eyebrow">Step 1 of 2</p>
-                <h2>Your study buddy for your own notes</h2>
-                <p>Upload lecture notes, handouts or chapters as PDF or Word files. Ask anything and get a short answer with the exact page or section it came from.</p>
+                <h2>{COPY.heroTitle}</h2>
+                <p>{COPY.heroBody}</p>
               </div>
               <UploadZone variant="hero" onFiles={uploadFiles} />
             </section>
@@ -231,10 +230,10 @@ export default function ChatPage() {
                 </span>
               </div>
               <h2>{chat.loadingMessages ? 'Loading conversation…' : `Ask anything about your ${readyDocs.length || ''} document${readyDocs.length === 1 ? '' : 's'}`}</h2>
-              <p>Short answers from your files only, each with its page or section. If it isn't in your notes, neurodocs will say so.</p>
+              <p>{COPY.welcomeBody}</p>
               {readyDocs.length > 0 && (
                 <div className="suggestions">
-                  {SUGGESTIONS.map((s) => (
+                  {COPY.suggestions.map((s) => (
                     <button key={s} type="button" className="suggestion" onClick={() => chat.ask(s)} disabled={streaming}>
                       {s}
                     </button>
@@ -283,13 +282,13 @@ export default function ChatPage() {
             disabled={readyDocs.length === 0}
             placeholder={
               readyDocs.length > 0
-                ? 'Ask a question about your notes…'
+                ? COPY.askPlaceholder
                 : processingDocs.length > 0
                   ? 'Your document is being indexed. You can ask in a moment…'
                   : 'Upload a document to start asking questions'
             }
           />
-          <p className="composer-note">neurodocs answers only from your uploaded materials and cites the page or section for every answer.</p>
+          <p className="composer-note">{COPY.composerNote}</p>
         </div>
       </main>
 
@@ -306,7 +305,7 @@ export default function ChatPage() {
         ref={retryInput}
         type="file"
         hidden
-        accept=".pdf,.txt,.md"
+        accept={ACCEPTED_FILE_TYPES}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';

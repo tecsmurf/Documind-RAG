@@ -17,6 +17,14 @@ export function formatDate(iso) {
 }
 
 export const ALLOWED_TYPES = ['pdf', 'docx', 'txt', 'md'];
+/** `accept` value for every file input, so Word files work from every upload button. */
+export const ACCEPTED_FILE_TYPES = [
+  '.pdf', '.docx', '.txt', '.md',
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+  'text/markdown',
+].join(',');
 export const MAX_UPLOAD_MB = Number(import.meta.env.VITE_MAX_UPLOAD_MB) || 10;
 
 /** Client-side pre-check for fast feedback only; the server re-validates everything. */

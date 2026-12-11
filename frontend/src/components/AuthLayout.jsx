@@ -1,3 +1,4 @@
+import { COPY } from '../lib/brand';
 import Logo from './Logo';
 import { Scene, ThreeDCard } from './three-d';
 
@@ -32,7 +33,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
           {children}
           <div className="auth-foot">{footer}</div>
         </ThreeDCard>
-        <p className="auth-tagline">Ask your documents anything. Every answer cites its source.</p>
+        <p className="auth-tagline">{COPY.authTagline}</p>
       </main>
     </div>
   );

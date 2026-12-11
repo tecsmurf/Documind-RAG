@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { errorMessage } from '../api/client';
 import AuthLayout from '../components/AuthLayout';
 import Field from '../components/Field';
+import { APP_NAME } from '../lib/brand';
 import { useAuth } from '../hooks/authContext';
 
 export default function LoginPage() {
@@ -35,7 +36,7 @@ export default function LoginPage() {
       subtitle="Sign in to your document workspace."
       footer={
         <>
-          New to neurodocs? <Link to="/register">Create an account</Link>
+          New to {APP_NAME}? <Link to="/register">Create an account</Link>
         </>
       }
     >
